@@ -7,6 +7,8 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from opentelemetry.trace import Span
+from opentelemetry.util.types import AttributeValue
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +26,7 @@ from intelliquery.providers.openai_compat import (
 from intelliquery.retrieval import RetrievedChunk, Retriever
 from intelliquery.retrieval.search import HybridRetriever
 from intelliquery.storage import LocalStorage, ObjectStorage
+from intelliquery.tracing import Timings, current_trace_id, record_usage, step
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +57,10 @@ class Answer:
     input_tokens: int = 0
     output_tokens: int = 0
     latency_ms: int = 0
+    # Milliseconds per step (rewrite, retrieve, generate, verify) and the trace they
+    # were recorded in.
+    timings: Timings = field(default_factory=dict)
+    trace_id: str | None = None
 
 
 class _Usage:
@@ -105,18 +112,22 @@ class AnswerService:
         self._verify = verify
         self._send_images = send_images
 
-    async def _standalone_question(self, question: str, history: History, usage: _Usage) -> str:
+    async def _standalone_question(
+        self, question: str, history: History, usage: _Usage, timings: Timings
+    ) -> str:
         if not history:
             return question
-        result = usage.add(
-            await self._chat.complete(
-                [
-                    ChatMessage("system", prompts.REWRITE_SYSTEM),
-                    ChatMessage("user", prompts.rewrite_prompt(history, question)),
-                ],
-                max_tokens=200,
+        with step("rewrite", timings) as span:
+            result = usage.add(
+                await self._chat.complete(
+                    [
+                        ChatMessage("system", prompts.REWRITE_SYSTEM),
+                        ChatMessage("user", prompts.rewrite_prompt(history, question)),
+                    ],
+                    max_tokens=200,
+                )
             )
-        )
+            record_usage(span, self._chat.model, result.input_tokens, result.output_tokens)
         # A blank or runaway rewrite is worse than searching for the original words.
         rewritten = result.text.strip().strip('"')
         return rewritten if 0 < len(rewritten) <= 4 * len(question) + 200 else question
@@ -137,7 +148,24 @@ class AnswerService:
         return images, "\n".join(notes)
 
     async def _verify_sentences(
-        self, sentences: list[Sentence], chunks: Sequence[RetrievedChunk], usage: _Usage
+        self,
+        sentences: list[Sentence],
+        chunks: Sequence[RetrievedChunk],
+        usage: _Usage,
+        timings: Timings,
+    ) -> list[bool] | None:
+        with step("verify", timings, attributes={"intelliquery.claims": len(sentences)}) as span:
+            verdicts = await self._verify_attempts(sentences, chunks, usage, span)
+            if verdicts is not None:
+                span.set_attribute("intelliquery.supported", sum(verdicts))
+            return verdicts
+
+    async def _verify_attempts(
+        self,
+        sentences: list[Sentence],
+        chunks: Sequence[RetrievedChunk],
+        usage: _Usage,
+        span: Span,
     ) -> list[bool] | None:
         claims = [(s.text, [chunks[i - 1] for i in s.sources]) for s in sentences]
         messages = [
@@ -151,6 +179,7 @@ class AnswerService:
                         messages, max_tokens=60 + 25 * len(claims), json_output=True
                     )
                 )
+                record_usage(span, self._chat.model, result.input_tokens, result.output_tokens)
             except ProviderError:
                 logger.exception("verification call failed")
                 return None
@@ -166,6 +195,35 @@ class AnswerService:
         collection_id: uuid.UUID,
         question: str,
         history: History = (),
+    ) -> Answer:
+        timings: Timings = {}
+        attributes: dict[str, AttributeValue] = {
+            "intelliquery.collection_id": str(collection_id),
+            "intelliquery.history_messages": len(history),
+        }
+        with step("answer", attributes=attributes) as span:
+            answer = await self._answer(session, collection_id, question, history, timings)
+            answer.timings = timings
+            answer.trace_id = current_trace_id()
+            span.set_attributes(
+                {
+                    "intelliquery.abstained": answer.abstained,
+                    "intelliquery.verified": answer.verified,
+                    "intelliquery.citations": len(answer.citations),
+                    "intelliquery.dropped_sentences": answer.dropped_sentences,
+                    "gen_ai.usage.input_tokens": answer.input_tokens,
+                    "gen_ai.usage.output_tokens": answer.output_tokens,
+                }
+            )
+        return answer
+
+    async def _answer(
+        self,
+        session: AsyncSession,
+        collection_id: uuid.UUID,
+        question: str,
+        history: History,
+        timings: Timings,
     ) -> Answer:
         started = time.perf_counter()
         usage = _Usage()
@@ -197,8 +255,10 @@ class AnswerService:
                 )
             )
 
-        search_question = await self._standalone_question(question, history, usage)
-        chunks = await self._retriever.retrieve(session, collection_id, search_question)
+        search_question = await self._standalone_question(question, history, usage, timings)
+        with step("retrieve", timings) as span:
+            chunks = await self._retriever.retrieve(session, collection_id, search_question)
+            span.set_attribute("intelliquery.chunks", len(chunks))
         if not chunks:
             # Nothing to ground an answer in: do not ask the model at all.
             return abstain(search_question)
@@ -207,15 +267,17 @@ class AnswerService:
         prompt = prompts.answer_prompt(search_question, chunks)
         if image_notes:
             prompt += "\n\n" + image_notes
-        draft = usage.add(
-            await self._chat.complete(
-                [
-                    ChatMessage("system", prompts.ANSWER_SYSTEM),
-                    ChatMessage("user", prompt, images=images),
-                ],
-                max_tokens=self._max_tokens,
+        with step("generate", timings, attributes={"intelliquery.images": len(images)}) as span:
+            draft = usage.add(
+                await self._chat.complete(
+                    [
+                        ChatMessage("system", prompts.ANSWER_SYSTEM),
+                        ChatMessage("user", prompt, images=images),
+                    ],
+                    max_tokens=self._max_tokens,
+                )
             )
-        )
+            record_usage(span, self._chat.model, draft.input_tokens, draft.output_tokens)
         if not draft.text or draft.text.strip(" .`\"'").upper() == prompts.NOT_FOUND:
             return abstain(search_question)
 
@@ -229,7 +291,7 @@ class AnswerService:
 
         verified = False
         if self._verify:
-            verdicts = await self._verify_sentences(cited, chunks, usage)
+            verdicts = await self._verify_sentences(cited, chunks, usage, timings)
             if verdicts is not None:
                 verified = True
                 kept = [s for s, ok in zip(cited, verdicts, strict=True) if ok]

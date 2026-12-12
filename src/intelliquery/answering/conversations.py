@@ -56,6 +56,7 @@ async def record_turn(
         input_tokens=answer.input_tokens,
         output_tokens=answer.output_tokens,
         latency_ms=answer.latency_ms,
+        trace_id=answer.trace_id,
         citations=[
             models.Citation(
                 chunk_id=citation.chunk.chunk_id,

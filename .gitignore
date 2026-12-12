@@ -25,6 +25,7 @@ chroma_db/
 
 # Pre-rewrite prototype kept locally for reference while porting
 legacy/
+backup/
 
 # Node / frontend
 node_modules/

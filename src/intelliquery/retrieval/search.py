@@ -11,6 +11,7 @@ from intelliquery.db import models
 from intelliquery.providers import Embedder, Reranker
 from intelliquery.retrieval import RetrievedChunk
 from intelliquery.retrieval.fusion import reciprocal_rank_fusion
+from intelliquery.tracing import step
 
 logger = logging.getLogger(__name__)
 
@@ -76,9 +77,14 @@ class HybridRetriever:
     async def retrieve(
         self, session: AsyncSession, collection_id: uuid.UUID, query: str
     ) -> list[RetrievedChunk]:
-        (vector,) = await self._embedder.embed([query])
-        dense = await dense_search(session, collection_id, vector, self._candidates)
-        keyword = await keyword_search(session, collection_id, query, self._candidates)
+        with step("embed_query", attributes={"gen_ai.request.model": self._embedder.model}):
+            (vector,) = await self._embedder.embed([query])
+        with step("dense_search") as span:
+            dense = await dense_search(session, collection_id, vector, self._candidates)
+            span.set_attribute("intelliquery.results", len(dense))
+        with step("keyword_search") as span:
+            keyword = await keyword_search(session, collection_id, query, self._candidates)
+            span.set_attribute("intelliquery.results", len(keyword))
         fused = reciprocal_rank_fusion([dense, keyword])
         if not fused:
             return []
@@ -118,9 +124,10 @@ class HybridRetriever:
             )
 
         if self._reranker and results:
-            scores = await self._reranker.rerank(
-                query, [_rerank_text(result) for result in results]
-            )
+            with step("rerank", attributes={"gen_ai.request.model": self._reranker.model}):
+                scores = await self._reranker.rerank(
+                    query, [_rerank_text(result) for result in results]
+                )
             for result, rerank_score in zip(results, scores, strict=True):
                 result.rerank_score = rerank_score
             results = [r for r in results if (r.rerank_score or 0.0) >= self._rerank_min_score]

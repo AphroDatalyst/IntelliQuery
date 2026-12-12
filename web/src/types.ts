@@ -66,6 +66,7 @@ export interface Message {
   verified: boolean;
   model: string | null;
   latency_ms: number | null;
+  trace_id: string | null;
   citations: Citation[];
   rating: -1 | 1 | null;
 }
@@ -86,4 +87,5 @@ export interface AskResponse {
   question: Message;
   answer: Message;
   dropped_sentences: number;
+  timings: Record<string, number>;
 }

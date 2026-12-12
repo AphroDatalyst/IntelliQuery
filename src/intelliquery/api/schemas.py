@@ -92,6 +92,8 @@ class MessageOut(BaseModel):
     verified: bool = False
     model: str | None = None
     latency_ms: int | None = None
+    # OpenTelemetry trace of the request that produced this answer.
+    trace_id: str | None = None
     citations: list[CitationOut] = []
     rating: Literal[-1, 1] | None = None
 
@@ -119,6 +121,8 @@ class AskResponse(BaseModel):
     answer: MessageOut
     # Sentences removed for lacking a valid citation or failing verification.
     dropped_sentences: int
+    # Milliseconds per step: rewrite, retrieve, generate, verify (absent steps did not run).
+    timings: dict[str, int] = {}
 
 
 class FeedbackIn(BaseModel):

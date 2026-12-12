@@ -112,6 +112,7 @@ async def message_views(
                 verified=bool(citations) and all(c.supported for c in citations),
                 model=message.model,
                 latency_ms=message.latency_ms,
+                trace_id=message.trace_id,
                 citations=citations,
                 rating=1 if rating == 1 else -1 if rating == -1 else None,
             )

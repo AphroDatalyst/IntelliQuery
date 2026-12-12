@@ -1,6 +1,6 @@
 [project]
 name = "intelliquery"
-version = "0.3.0"
+version = "0.4.0"
 description = "Multimodal, citation-grounded retrieval-augmented generation over your documents."
 readme = "README.md"
 license = "Apache-2.0"
@@ -9,8 +9,11 @@ requires-python = ">=3.11"
 dependencies = [
     "alembic>=1.14",
     "asyncpg>=0.30",
-    "fastapi>=0.121",
+    "fastapi>=0.163",
     "httpx>=0.27",
+    "opentelemetry-api>=1.30",
+    "opentelemetry-exporter-otlp-proto-http>=1.30",
+    "opentelemetry-sdk>=1.30",
     "pgvector>=0.3.6",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
@@ -96,6 +99,10 @@ markers = [
     "integration: needs a running PostgreSQL with pgvector (set INTELLIQUERY_DATABASE_URL)",
 ]
 addopts = "-ra --strict-markers"
+filterwarnings = [
+    # Raised by FastAPI's TestClient import; nothing in this project uses it directly.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:UserWarning",
+]
 
 [tool.coverage.run]
 source = ["intelliquery"]

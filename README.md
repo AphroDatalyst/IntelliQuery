@@ -21,7 +21,8 @@ service. This table is kept current with what is actually in the repository.
 | Hybrid retrieval, reranking, cited and verified answers, abstention | Done |
 | HTTP API and web UI with citation viewer | Done |
 | Accounts and sign-in (the service currently acts as one built-in user) | Planned |
-| Evaluation gates and tracing | Planned |
+| Tracing: OpenTelemetry spans per answering step, trace ids on answers and logs | Done |
+| Evaluation gates | Planned |
 | Cloud deployment (Terraform) | Planned |
 
 ## Design
@@ -154,6 +155,18 @@ locally run API serve that build, as the container image does.
 
 Configuration is read from environment variables prefixed `INTELLIQUERY_`;
 [.env.example](.env.example) lists them.
+
+## Observability
+
+- **Logs** are structured JSON in containers, with the request id and the trace id on
+  every line.
+- **Traces** use OpenTelemetry. Each question becomes one trace with a span per step:
+  query rewrite, embedding, dense and keyword search, reranking, generation and
+  verification, with model names and token counts. Point
+  `INTELLIQUERY_OTLP_ENDPOINT` at any OTLP/HTTP collector (Jaeger, Grafana Tempo,
+  Honeycomb, ...) to export them. The trace id is returned in the `X-Trace-ID` header and
+  stored with the answer; `POST /api/collections/{id}/ask` also returns per-step timings.
+- **Health**: `GET /healthz` (liveness) and `GET /readyz` (database and pgvector).
 
 ## Continuous integration
 

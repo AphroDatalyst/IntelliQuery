@@ -99,7 +99,12 @@ function Answer({ message, activeCitation, onCite, onRate }: AnswerProps) {
           {status.label}
         </span>
         {message.latency_ms !== null && (
-          <span className="muted">{(message.latency_ms / 1000).toFixed(1)} s</span>
+          <span
+            className="muted"
+            title={message.trace_id ? `Trace ${message.trace_id}` : undefined}
+          >
+            {(message.latency_ms / 1000).toFixed(1)} s
+          </span>
         )}
         <span className="spacer" />
         <button

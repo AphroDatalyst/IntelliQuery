@@ -80,6 +80,7 @@ async def ask(
         question=question_view,
         answer=answer_view,
         dropped_sentences=answer.dropped_sentences,
+        timings=answer.timings,
     )
 
 

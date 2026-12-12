@@ -75,6 +75,10 @@ class Settings(BaseSettings):
     # Chunks handed to the answer model.
     retrieval_top_k: int = Field(default=8, ge=1)
 
+    # OpenTelemetry collector (OTLP over HTTP), for example http://localhost:4318.
+    # Traces are recorded either way; they are only exported when this is set.
+    otlp_endpoint: str | None = None
+
     model_timeout_seconds: float = Field(default=120.0, gt=0)
     model_max_retries: int = Field(default=3, ge=0)
 

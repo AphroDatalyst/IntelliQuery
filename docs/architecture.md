@@ -189,5 +189,12 @@ conversations. A unit test enforces this for every foreign key.
 - `GET /healthz`: liveness, no dependencies touched.
 - `GET /readyz`: readiness; verifies the database is reachable and pgvector is installed.
 - Every response carries `X-Request-ID`; the same id is attached to each log line.
+- Every API request is traced with OpenTelemetry. Answering a question produces one span
+  per step (`rewrite`, `retrieve` with `embed_query`, `dense_search`, `keyword_search`
+  and `rerank` beneath it, `generate`, `verify`), carrying model names and token counts
+  under the GenAI semantic-convention attribute names. The trace id is returned in
+  `X-Trace-ID`, stored on the answer, written to every log line inside the request, and
+  per-step timings are returned with each answer. Spans are exported over OTLP/HTTP when
+  `INTELLIQUERY_OTLP_ENDPOINT` is set.
 - Logs are JSON in containers, plain text locally.
 - Migrations run as a one-shot container before the API starts.
