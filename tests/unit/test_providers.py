@@ -208,3 +208,18 @@ async def test_reranker_skips_the_call_for_no_documents() -> None:
         raise AssertionError("should not be called")
 
     assert await HttpReranker(make_client(handler), "r").rerank("q", []) == []
+
+
+@pytest.mark.parametrize(
+    ("base_url", "uses_proxy"),
+    [
+        ("http://localhost:11434/v1", False),
+        ("http://127.0.0.1:11434/v1", False),
+        ("http://[::1]:11434/v1", False),
+        ("https://models.example.com/v1", True),
+    ],
+)
+def test_local_model_servers_are_never_reached_through_a_proxy(
+    base_url: str, uses_proxy: bool
+) -> None:
+    assert OpenAICompatClient(base_url)._http.trust_env is uses_proxy

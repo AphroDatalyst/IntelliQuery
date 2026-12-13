@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 
 _RETRYABLE_STATUS = {408, 409, 429, 500, 502, 503, 504}
 
+_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
 DECORATIVE = "DECORATIVE"
 
 FIGURE_PROMPT = f"""You are indexing a figure from a document so it can be found by search \
@@ -51,6 +53,9 @@ class OpenAICompatClient:
             headers=headers,
             timeout=timeout,
             transport=transport,
+            # A system-wide proxy (which Windows exposes to every program) cannot reach a
+            # model server on this machine, so loopback addresses are always dialled directly.
+            trust_env=httpx.URL(base_url).host not in _LOOPBACK_HOSTS,
         )
         self._max_retries = max_retries
 
