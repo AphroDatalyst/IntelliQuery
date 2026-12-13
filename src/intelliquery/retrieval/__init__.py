@@ -1,6 +1,7 @@
 """Hybrid retrieval: dense and keyword search fused, then optionally reranked."""
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -30,5 +31,9 @@ class RetrievedChunk:
 
 class Retriever(Protocol):
     async def retrieve(
-        self, session: AsyncSession, collection_id: uuid.UUID, query: str
+        self,
+        session: AsyncSession,
+        collection_id: uuid.UUID,
+        query: str,
+        document_ids: Sequence[uuid.UUID] | None = None,
     ) -> list[RetrievedChunk]: ...

@@ -43,7 +43,11 @@ class ScriptedRetriever:
         self.queries: list[str] = []
 
     async def retrieve(
-        self, session: AsyncSession, collection_id: uuid.UUID, query: str
+        self,
+        session: AsyncSession,
+        collection_id: uuid.UUID,
+        query: str,
+        document_ids: Sequence[uuid.UUID] | None = None,
     ) -> list[RetrievedChunk]:
         self.queries.append(query)
         return self._chunks

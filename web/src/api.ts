@@ -5,6 +5,7 @@ import type {
   ConversationDetail,
   DocumentItem,
   Info,
+  Suggestion,
 } from "./types";
 
 /** An error whose message is safe to show to the user. */
@@ -56,6 +57,11 @@ export const api = {
   createCollection: (name: string) => request<Collection>("/collections", json("POST", { name })),
   deleteCollection: (id: string) => request<void>(`/collections/${id}`, { method: "DELETE" }),
 
+  suggestions: (collectionId: string, documentIds: string[]) =>
+    request<Suggestion[]>(
+      `/collections/${collectionId}/suggestions?` +
+        new URLSearchParams(documentIds.map((id) => ["document_id", id])).toString(),
+    ),
   documents: (collectionId: string) =>
     request<DocumentItem[]>(`/collections/${collectionId}/documents`),
   uploadDocument: (collectionId: string, file: File) => {
@@ -73,10 +79,19 @@ export const api = {
   conversation: (id: string) => request<ConversationDetail>(`/conversations/${id}`),
   deleteConversation: (id: string) => request<void>(`/conversations/${id}`, { method: "DELETE" }),
 
-  ask: (collectionId: string, question: string, conversationId: string | null) =>
+  ask: (
+    collectionId: string,
+    question: string,
+    conversationId: string | null,
+    documentIds: string[] | null,
+  ) =>
     request<AskResponse>(
       `/collections/${collectionId}/ask`,
-      json("POST", { question, conversation_id: conversationId }),
+      json("POST", {
+        question,
+        conversation_id: conversationId,
+        document_ids: documentIds,
+      }),
     ),
 
   rate: (messageId: string, rating: -1 | 1) =>

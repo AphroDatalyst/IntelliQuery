@@ -195,6 +195,7 @@ class AnswerService:
         collection_id: uuid.UUID,
         question: str,
         history: History = (),
+        document_ids: Sequence[uuid.UUID] | None = None,
     ) -> Answer:
         timings: Timings = {}
         attributes: dict[str, AttributeValue] = {
@@ -202,7 +203,9 @@ class AnswerService:
             "intelliquery.history_messages": len(history),
         }
         with step("answer", attributes=attributes) as span:
-            answer = await self._answer(session, collection_id, question, history, timings)
+            answer = await self._answer(
+                session, collection_id, question, history, timings, document_ids
+            )
             answer.timings = timings
             answer.trace_id = current_trace_id()
             span.set_attributes(
@@ -224,6 +227,7 @@ class AnswerService:
         question: str,
         history: History,
         timings: Timings,
+        document_ids: Sequence[uuid.UUID] | None,
     ) -> Answer:
         started = time.perf_counter()
         usage = _Usage()
@@ -257,7 +261,9 @@ class AnswerService:
 
         search_question = await self._standalone_question(question, history, usage, timings)
         with step("retrieve", timings) as span:
-            chunks = await self._retriever.retrieve(session, collection_id, search_question)
+            chunks = await self._retriever.retrieve(
+                session, collection_id, search_question, document_ids
+            )
             span.set_attribute("intelliquery.chunks", len(chunks))
         if not chunks:
             # Nothing to ground an answer in: do not ask the model at all.

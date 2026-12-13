@@ -120,12 +120,13 @@ textarea {
 
 .layout {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: 280px minmax(0, 1fr) 300px;
+  grid-template-rows: 100%;
   height: 100%;
 }
 
 .layout.with-viewer {
-  grid-template-columns: 300px minmax(0, 1fr) minmax(340px, 42%);
+  grid-template-columns: 280px minmax(0, 1fr) minmax(360px, 38%);
 }
 
 /* Sidebar ----------------------------------------------------------------- */
@@ -477,10 +478,12 @@ button.marker.active {
 button.source {
   display: flex;
   align-items: center;
-  gap: 6px;
-  max-width: 320px;
-  padding: 3px 10px 3px 4px;
-  border-radius: 999px;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  text-align: left;
+  border-radius: 8px;
   font-size: 0.85rem;
   background: var(--surface-2);
   border-color: transparent;
@@ -600,9 +603,118 @@ button.primary {
   border-radius: var(--radius);
 }
 
-/* Citation viewer --------------------------------------------------------- */
+/* Sidebar cards, upload and start page ------------------------------------ */
 
-.viewer {
+button.brand {
+  display: flex;
+  border: none;
+  background: none;
+  padding: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.card .section-title,
+.card .row {
+  margin-bottom: 0;
+}
+
+.card button.link {
+  align-self: flex-start;
+}
+
+.card .section-title button.link {
+  align-self: auto;
+}
+
+button.link.danger {
+  color: var(--danger);
+}
+
+button.upload {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  border-color: var(--accent);
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: 650;
+}
+
+button.upload svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.drop-hint {
+  margin: 8px 0 18px;
+  padding: 10px;
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.documents .item .icon {
+  visibility: visible;
+}
+
+.empty h2 {
+  font-size: 2.4rem;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.tagline {
+  font-size: 1.1rem;
+}
+
+.starters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  width: 100%;
+  margin-top: 12px;
+}
+
+button.starter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  text-align: left;
+  color: var(--text);
+}
+
+button.starter span {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+button.starter:not(:disabled):hover {
+  border-color: var(--accent);
+}
+
+/* Right panel: history and sources ---------------------------------------- */
+
+.panel {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -610,6 +722,49 @@ button.primary {
   overflow: hidden;
   border-left: 1px solid var(--border);
   background: var(--surface);
+}
+
+.panel-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-tabs button {
+  flex: 1;
+}
+
+.panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  overflow-y: auto;
+}
+
+.source-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 35%;
+  overflow-y: auto;
+  padding: 12px 14px;
+  list-style: none;
+  margin: 0;
+  flex: none;
+}
+
+/* Citation viewer --------------------------------------------------------- */
+
+.viewer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--border);
 }
 
 .viewer-header {
@@ -707,13 +862,34 @@ img.crop {
   overflow-wrap: anywhere;
 }
 
+.viewer-body > * {
+  flex: none;
+}
+
+.pick-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 8px;
+  font-size: 0.87rem;
+  cursor: pointer;
+}
+
+.sidebar input[type="checkbox"] {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 /* Narrow screens ---------------------------------------------------------- */
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .layout,
   .layout.with-viewer {
     grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: auto;
+    grid-template-rows: auto;
     height: auto;
     min-height: 100%;
   }
@@ -721,17 +897,24 @@ img.crop {
   .sidebar {
     border-right: none;
     border-bottom: 1px solid var(--border);
-    max-height: 45vh;
+    max-height: 60vh;
   }
 
   .chat {
     height: 80vh;
   }
 
-  .viewer {
+  .panel {
+    border-left: none;
+    border-top: 1px solid var(--border);
+    height: auto;
+    max-height: 60vh;
+  }
+
+  .layout.with-viewer .panel {
     position: fixed;
     inset: 0;
     z-index: 10;
-    border-left: none;
+    max-height: none;
   }
 }

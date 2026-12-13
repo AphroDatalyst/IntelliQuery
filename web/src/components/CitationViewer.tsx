@@ -37,7 +37,7 @@ export function CitationViewer({ citation, onClose }: Props) {
   }, [onClose]);
 
   return (
-    <aside className="viewer" aria-label="Cited source">
+    <div className="viewer" aria-label="Cited source">
       <header className="viewer-header">
         <span className="source-marker">{citation.marker}</span>
         <div className="viewer-title">
@@ -97,6 +97,6 @@ export function CitationViewer({ citation, onClose }: Props) {
         <h3>Cited {citation.modality === "text" ? "passage" : citation.modality}</h3>
         <pre className="quote">{citation.content}</pre>
       </div>
-    </aside>
+    </div>
   );
 }

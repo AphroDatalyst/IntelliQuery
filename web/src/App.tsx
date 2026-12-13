@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, ApiError } from "./api";
 import { Chat } from "./components/Chat";
-import { CitationViewer } from "./components/CitationViewer";
+import { SidePanel, type PanelTab } from "./components/SidePanel";
 import { Sidebar } from "./components/Sidebar";
-import type { Citation, Collection, Conversation, DocumentItem, Info, Message } from "./types";
+import type { Citation, Collection, Conversation, DocumentItem, Info, Message, Suggestion } from "./types";
 
 const STORED_COLLECTION = "intelliquery.collection";
 const POLL_MS = 3000;
@@ -23,8 +23,13 @@ export function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [uploading, setUploading] = useState(0);
+  // Unticked documents are tracked, so that new uploads are searched by default.
+  const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
   const [cited, setCited] = useState<Citation | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<PanelTab>("history");
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [sourceMessageId, setSourceMessageId] = useState<string | null>(null);
 
   // Responses that arrive after the user moved on must not overwrite the new view.
   const current = useRef<{ collection: string | null; conversation: string | null }>({
@@ -38,6 +43,7 @@ export function App() {
   const selectCollection = useCallback((id: string | null) => {
     setCollectionId(id);
     setDocuments([]);
+    setExcluded(new Set());
     setConversations([]);
     setConversationId(null);
     setMessages([]);
@@ -180,7 +186,13 @@ export function App() {
     setPendingQuestion(question);
     setError(null);
     try {
-      const turn = await api.ask(asked.collection, question, asked.conversation);
+      const turn = await api.ask(
+        asked.collection,
+        question,
+        asked.conversation,
+        // Null searches the whole collection.
+        chosen.length === ready.length ? null : chosen.map((d) => d.id),
+      );
       if (asked.conversation === null && current.current.collection === asked.collection) {
         setConversations((existing) => [turn.conversation, ...existing]);
       }
@@ -189,6 +201,9 @@ export function App() {
       if (here.collection === asked.collection && here.conversation === asked.conversation) {
         setConversationId(turn.conversation.id);
         setMessages((existing) => [...existing, turn.question, turn.answer]);
+        setSourceMessageId(turn.answer.id);
+        setCited(null);
+        if (turn.answer.citations.length > 0) setTab("sources");
       }
       return true;
     } catch (problem) {
@@ -215,15 +230,61 @@ export function App() {
   }
 
   const collection = collections?.find((c) => c.id === collectionId) ?? null;
+  const ready = documents.filter((d) => d.status === "ready");
+  const chosen = ready.filter((d) => !excluded.has(d.id));
+
+  // Ready questions follow the ticked documents; the ids are joined to compare by value.
+  const chosenIds = chosen.map((d) => d.id).join();
+  useEffect(() => {
+    setSuggestions([]);
+    if (!collectionId || !chosenIds) return;
+    let stale = false;
+    api
+      .suggestions(collectionId, chosenIds.split(","))
+      .then((loaded) => {
+        if (!stale) setSuggestions(loaded);
+      })
+      // Without them the start page offers a summary instead.
+      .catch(() => undefined);
+    return () => {
+      stale = true;
+    };
+  }, [collectionId, chosenIds]);
+
+  function toggleDocument(id: string) {
+    setExcluded((existing) => {
+      const next = new Set(existing);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAllDocuments() {
+    setExcluded(chosen.length === ready.length ? new Set(ready.map((d) => d.id)) : new Set());
+  }
+
+  // The answer whose sources are listed: the one last clicked, else the latest.
+  const sourceMessage =
+    messages.find((m) => m.id === sourceMessageId) ??
+    [...messages].reverse().find((m) => m.citations.length > 0);
+
+  function cite(citation: Citation, messageId: string) {
+    setSourceMessageId(messageId);
+    setCited(citation);
+    setTab("sources");
+  }
+
+  const closeSource = useCallback(() => setCited(null), []);
 
   return (
-    <div className={cited ? "layout with-viewer" : "layout"}>
+    <div className={cited && tab === "sources" ? "layout with-viewer" : "layout"}>
       <Sidebar
         collections={collections}
         collection={collection}
         documents={documents}
-        conversations={conversations}
-        conversationId={conversationId}
+        excluded={excluded}
+        onToggleDocument={toggleDocument}
+        onToggleAllDocuments={toggleAllDocuments}
         uploading={uploading}
         maxUploadMb={info?.max_upload_mb ?? null}
         onSelectCollection={selectCollection}
@@ -231,15 +292,15 @@ export function App() {
         onDeleteCollection={deleteCollection}
         onUpload={upload}
         onDeleteDocument={deleteDocument}
-        onOpenConversation={openConversation}
-        onNewConversation={newConversation}
-        onDeleteConversation={deleteConversation}
+        onHome={newConversation}
       />
       <Chat
         info={info}
         collection={collection}
         hasCollections={collections === null ? null : collections.length > 0}
-        readyDocuments={documents.filter((d) => d.status === "ready").length}
+        readyDocuments={ready.length}
+        chosenDocuments={chosen.length}
+        suggestions={suggestions}
         ingesting={ingesting}
         messages={messages}
         pendingQuestion={pendingQuestion}
@@ -247,10 +308,22 @@ export function App() {
         error={error}
         onDismissError={() => setError(null)}
         onAsk={ask}
-        onCite={setCited}
+        onCite={cite}
         onRate={rate}
       />
-      {cited && <CitationViewer citation={cited} onClose={() => setCited(null)} />}
+      <SidePanel
+        tab={tab}
+        onTab={setTab}
+        conversations={conversations}
+        conversationId={conversationId}
+        onOpenConversation={openConversation}
+        onNewConversation={newConversation}
+        onDeleteConversation={deleteConversation}
+        sourceMessage={sourceMessage ?? null}
+        cited={cited}
+        onCite={cite}
+        onCloseSource={closeSource}
+      />
     </div>
   );
 }

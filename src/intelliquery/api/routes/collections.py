@@ -2,13 +2,14 @@
 
 import logging
 import uuid
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import Select, func, select
 from sqlalchemy.exc import IntegrityError
 
 from intelliquery import __version__
+from intelliquery.answering.suggestions import suggest_questions
 from intelliquery.api.deps import (
     SessionDep,
     SettingsDep,
@@ -18,7 +19,7 @@ from intelliquery.api.deps import (
     owned_collection,
     owned_document,
 )
-from intelliquery.api.schemas import CollectionCreate, CollectionOut, DocumentOut, Info
+from intelliquery.api.schemas import CollectionCreate, CollectionOut, DocumentOut, Info, Suggestion
 from intelliquery.db import models
 from intelliquery.ingestion.service import UploadRejected, document_prefix, register_document
 from intelliquery.storage import ObjectStorage
@@ -136,6 +137,38 @@ async def list_documents(
     collection = await owned_collection(session, user, collection_id)
     rows = await session.execute(_documents_query(collection_id=collection.id))
     return [_document_out(document, chunks) for document, chunks in rows]
+
+
+@router.get("/collections/{collection_id}/suggestions")
+async def list_suggestions(
+    collection_id: uuid.UUID,
+    session: SessionDep,
+    user: UserDep,
+    document_id: Annotated[list[uuid.UUID] | None, Query(max_length=1000)] = None,
+) -> list[Suggestion]:
+    """Ready-made questions built from the headings of the documents being searched."""
+    collection = await owned_collection(session, user, collection_id)
+    query = (
+        select(
+            models.Document.id,
+            models.Document.filename,
+            models.Chunk.section_path,
+            func.sum(func.length(models.Chunk.content)),
+        )
+        .join(models.Chunk, models.Chunk.document_id == models.Document.id)
+        .where(
+            models.Document.collection_id == collection.id,
+            models.Chunk.section_path.is_not(None),
+        )
+        .group_by(models.Document.id, models.Chunk.section_path)
+        .order_by(models.Document.created_at, models.Document.id)
+    )
+    if document_id is not None:
+        query = query.where(models.Document.id.in_(document_id))
+    rows = (await session.execute(query)).all()
+    filenames = {row[0]: row[1] for row in rows}
+    picked = suggest_questions((row[0], row[2] or "", row[3]) for row in rows)
+    return [Suggestion(question=question, filename=filenames[doc]) for doc, question in picked]
 
 
 async def _read_limited(file: UploadFile, max_bytes: int) -> bytes:

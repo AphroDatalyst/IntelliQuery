@@ -113,6 +113,14 @@ class AskRequest(BaseModel):
     question: Question
     # Omit to start a new conversation.
     conversation_id: uuid.UUID | None = None
+    # Omit to search every document in the collection.
+    document_ids: list[uuid.UUID] | None = Field(default=None, min_length=1, max_length=1000)
+
+
+class Suggestion(BaseModel):
+    question: str
+    # The document whose heading the question came from.
+    filename: str
 
 
 class AskResponse(BaseModel):

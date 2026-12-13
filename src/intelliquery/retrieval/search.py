@@ -4,7 +4,7 @@ import logging
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import Text, func, literal, select, text
+from sqlalchemy import ColumnElement, Text, func, literal, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from intelliquery.db import models
@@ -20,8 +20,25 @@ logger = logging.getLogger(__name__)
 _RANK_NORMALISATION = 1
 
 
+def _scope(
+    collection_id: uuid.UUID, document_ids: Sequence[uuid.UUID] | None
+) -> list[ColumnElement[bool]]:
+    """The chunks a search may see: a collection, optionally narrowed to some documents.
+
+    The collection filter always applies, so an id from elsewhere matches nothing.
+    """
+    filters = [models.Chunk.collection_id == collection_id]
+    if document_ids is not None:
+        filters.append(models.Chunk.document_id.in_(document_ids))
+    return filters
+
+
 async def dense_search(
-    session: AsyncSession, collection_id: uuid.UUID, vector: Sequence[float], limit: int
+    session: AsyncSession,
+    collection_id: uuid.UUID,
+    vector: Sequence[float],
+    limit: int,
+    document_ids: Sequence[uuid.UUID] | None = None,
 ) -> list[uuid.UUID]:
     # With a collection filter, a plain HNSW scan can return fewer than `limit` rows.
     # Iterative scanning keeps walking the graph until enough rows pass the filter.
@@ -29,7 +46,7 @@ async def dense_search(
     await session.execute(text("SET LOCAL hnsw.ef_search = 100"))
     rows = await session.scalars(
         select(models.Chunk.id)
-        .where(models.Chunk.collection_id == collection_id, models.Chunk.embedding.is_not(None))
+        .where(*_scope(collection_id, document_ids), models.Chunk.embedding.is_not(None))
         .order_by(models.Chunk.embedding.cosine_distance(list(vector)))
         .limit(limit)
     )
@@ -37,7 +54,11 @@ async def dense_search(
 
 
 async def keyword_search(
-    session: AsyncSession, collection_id: uuid.UUID, query: str, limit: int
+    session: AsyncSession,
+    collection_id: uuid.UUID,
+    query: str,
+    limit: int,
+    document_ids: Sequence[uuid.UUID] | None = None,
 ) -> list[uuid.UUID]:
     # A question is not a boolean query: requiring every word (AND) returns nothing
     # for most natural-language questions. Match any term and let ranking sort it out.
@@ -47,7 +68,7 @@ async def keyword_search(
     rows = await session.scalars(
         select(models.Chunk.id)
         .where(
-            models.Chunk.collection_id == collection_id,
+            *_scope(collection_id, document_ids),
             # Stop-word-only questions produce an empty query, which matches nothing.
             func.numnode(ts_query) > 0,
             models.Chunk.search_vector.op("@@")(ts_query),
@@ -80,15 +101,23 @@ class HybridRetriever:
         return self._embedder
 
     async def retrieve(
-        self, session: AsyncSession, collection_id: uuid.UUID, query: str
+        self,
+        session: AsyncSession,
+        collection_id: uuid.UUID,
+        query: str,
+        document_ids: Sequence[uuid.UUID] | None = None,
     ) -> list[RetrievedChunk]:
         with step("embed_query", attributes={"gen_ai.request.model": self._embedder.model}):
             (vector,) = await self._embedder.embed([query])
         with step("dense_search") as span:
-            dense = await dense_search(session, collection_id, vector, self._candidates)
+            dense = await dense_search(
+                session, collection_id, vector, self._candidates, document_ids
+            )
             span.set_attribute("intelliquery.results", len(dense))
         with step("keyword_search") as span:
-            keyword = await keyword_search(session, collection_id, query, self._candidates)
+            keyword = await keyword_search(
+                session, collection_id, query, self._candidates, document_ids
+            )
             span.set_attribute("intelliquery.results", len(keyword))
         fused = reciprocal_rank_fusion([dense, keyword])
         if not fused:

@@ -125,6 +125,20 @@ async def test_retrieval_never_crosses_collections(session_factory: Factory) -> 
         assert len(await retriever.retrieve(session, theirs, "alarm limit")) == 1
 
 
+async def test_retrieval_can_be_limited_to_chosen_documents(session_factory: Factory) -> None:
+    async with session_factory() as session:
+        mine, _ = await seed(session, "mine", CORPUS)
+        theirs, _ = await seed(session, "theirs", [("Secret alarm limit is 99 degrees.", axis(0))])
+        retriever = HybridRetriever(StubEmbedder(axis(0)), top_k=10)
+        (chosen,) = {r.document_id for r in await retriever.retrieve(session, mine, "alarm")}
+        (foreign,) = {r.document_id for r in await retriever.retrieve(session, theirs, "alarm")}
+
+        assert await retriever.retrieve(session, mine, "alarm limit", [chosen])
+        assert await retriever.retrieve(session, mine, "alarm limit", [uuid.uuid4()]) == []
+        # Naming another collection's document does not reach into it.
+        assert await retriever.retrieve(session, mine, "alarm limit", [foreign]) == []
+
+
 async def test_keyword_search_matches_any_term_and_survives_stop_words(
     session_factory: Factory,
 ) -> None:

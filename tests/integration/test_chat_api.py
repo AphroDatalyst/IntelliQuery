@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from intelliquery.answering import prompts
@@ -303,6 +303,23 @@ async def test_question_without_evidence_is_declined_and_recorded(api: Api) -> N
     )
     assert chat.calls == []
     assert await api.count(models.Message) == 2
+
+
+async def test_suggestions_come_from_the_headings_of_the_chosen_documents(api: Api) -> None:
+    collection_id = await api.collection()
+    document_id = await api.indexed_document(collection_id)
+    async with api.factory() as session, session.begin():
+        await session.execute(
+            update(models.Chunk)
+            .where(models.Chunk.section_path == "Alarms > Limits")
+            .values(content="The alarm limit is 8 degrees. " * 20)
+        )
+    url = f"/api/collections/{collection_id}/suggestions"
+
+    expected = [{"question": "What are the key points of Limits?", "filename": "manual.pdf"}]
+    assert (await api.client.get(url)).json() == expected
+    assert (await api.client.get(url, params={"document_id": document_id})).json() == expected
+    assert (await api.client.get(url, params={"document_id": str(uuid.uuid4())})).json() == []
 
 
 async def test_model_failures_are_reported_and_store_nothing(api: Api) -> None:

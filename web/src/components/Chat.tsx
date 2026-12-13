@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { splitAnswer } from "../citations";
-import type { Citation, Collection, Info, Message } from "../types";
+import type { Citation, Collection, Info, Message, Suggestion } from "../types";
 
 interface Props {
   info: Info | null;
@@ -9,6 +9,8 @@ interface Props {
   /** Null while the collections are still loading. */
   hasCollections: boolean | null;
   readyDocuments: number;
+  chosenDocuments: number;
+  suggestions: Suggestion[];
   ingesting: boolean;
   messages: Message[];
   pendingQuestion: string | null;
@@ -16,11 +18,14 @@ interface Props {
   error: string | null;
   onDismissError: () => void;
   onAsk: (question: string) => Promise<boolean>;
-  onCite: (citation: Citation) => void;
+  onCite: (citation: Citation, messageId: string) => void;
   onRate: (message: Message, rating: -1 | 1) => void;
 }
 
-function sourceLabel(citation: Citation): string {
+// Offered when the documents have no headings to build questions from.
+const FALLBACK = [{ question: "Summarise these documents", filename: "Get the main points" }];
+
+export function sourceLabel(citation: Citation): string {
   const page = citation.page_number === null ? "" : `, p. ${citation.page_number}`;
   return `${citation.filename}${page}`;
 }
@@ -65,7 +70,7 @@ function Answer({ message, activeCitation, onCite, onRate }: AnswerProps) {
                   className={isActive(citation) ? "marker active" : "marker"}
                   title={sourceLabel(citation)}
                   aria-label={`Source ${segment.marker}: ${sourceLabel(citation)}`}
-                  onClick={() => onCite(citation)}
+                  onClick={() => onCite(citation, message.id)}
                 >
                   {segment.marker}
                 </button>
@@ -74,25 +79,6 @@ function Answer({ message, activeCitation, onCite, onRate }: AnswerProps) {
           </p>
         ))}
       </div>
-
-      {message.citations.length > 0 && (
-        <ul className="sources">
-          {message.citations.map((citation) => (
-            <li key={citation.marker}>
-              <button
-                className={isActive(citation) ? "source active" : "source"}
-                onClick={() => onCite(citation)}
-              >
-                <span className="source-marker">{citation.marker}</span>
-                <span className="source-name">{sourceLabel(citation)}</span>
-                {citation.modality !== "text" && (
-                  <span className="source-kind">{citation.modality}</span>
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
 
       <footer className="answer-meta">
         <span className={`badge ${status.tone}`} title={status.title}>
@@ -133,7 +119,7 @@ function Answer({ message, activeCitation, onCite, onRate }: AnswerProps) {
 interface AnswerProps {
   message: Message;
   activeCitation: Citation | null;
-  onCite: (citation: Citation) => void;
+  onCite: (citation: Citation, messageId: string) => void;
   onRate: (message: Message, rating: -1 | 1) => void;
 }
 
@@ -160,6 +146,8 @@ export function Chat(props: Props) {
     blocked = props.ingesting
       ? "Your documents are still being processed. You can ask as soon as one is ready."
       : "Upload a PDF to this collection, then ask a question about it.";
+  } else if (props.chosenDocuments === 0) {
+    blocked = "Tick at least one document on the left to ask a question.";
   }
   const canAsk = blocked === null && pendingQuestion === null;
 
@@ -186,18 +174,33 @@ export function Chat(props: Props) {
     <main className="chat">
       <header className="chat-header">
         <h1>{collection?.name ?? "IntelliQuery"}</h1>
-        {info?.chat_model && <span className="muted">{info.chat_model}</span>}
+        {collection && (
+          <span className="muted" title={info?.chat_model ?? undefined}>
+            {props.chosenDocuments < props.readyDocuments
+              ? `Searching ${props.chosenDocuments} of ${props.readyDocuments} documents`
+              : `Searching all documents (${props.readyDocuments})`}
+          </span>
+        )}
       </header>
 
       <div className="messages" aria-live="polite">
         {empty && (
           <div className="empty">
-            <h2>Ask your documents</h2>
-            <p>
-              Answers are written only from what the documents say. Every sentence links to the
-              page region that supports it, and when the documents do not contain the answer you
-              are told so.
-            </p>
+            <h2>IntelliQuery</h2>
+            <p className="tagline">Answers from your PDFs, with the page to prove it.</p>
+            <div className="starters">
+              {(props.suggestions.length > 0 ? props.suggestions : FALLBACK).map((starter) => (
+                <button
+                  key={`${starter.filename}/${starter.question}`}
+                  className="starter"
+                  disabled={!canAsk}
+                  onClick={() => void props.onAsk(starter.question)}
+                >
+                  <strong>{starter.question}</strong>
+                  <span>{starter.filename}</span>
+                </button>
+              ))}
+            </div>
             {blocked && <p className="notice">{blocked}</p>}
           </div>
         )}

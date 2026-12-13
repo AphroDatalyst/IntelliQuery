@@ -1,14 +1,15 @@
 import { useRef, useState, type DragEvent, type FormEvent } from "react";
 
 import { formatBytes } from "../citations";
-import type { Collection, Conversation, DocumentItem } from "../types";
+import type { Collection, DocumentItem } from "../types";
 
 interface Props {
   collections: Collection[] | null;
   collection: Collection | null;
   documents: DocumentItem[];
-  conversations: Conversation[];
-  conversationId: string | null;
+  excluded: ReadonlySet<string>;
+  onToggleDocument: (id: string) => void;
+  onToggleAllDocuments: () => void;
   uploading: number;
   maxUploadMb: number | null;
   onSelectCollection: (id: string) => void;
@@ -16,9 +17,7 @@ interface Props {
   onDeleteCollection: (collection: Collection) => void;
   onUpload: (files: File[]) => void;
   onDeleteDocument: (document: DocumentItem) => void;
-  onOpenConversation: (id: string) => void;
-  onNewConversation: () => void;
-  onDeleteConversation: (conversation: Conversation) => void;
+  onHome: () => void;
 }
 
 const STATUS_LABEL: Record<DocumentItem["status"], string> = {
@@ -36,7 +35,7 @@ function documentDetail(document: DocumentItem): string {
 }
 
 export function Sidebar(props: Props) {
-  const { collections, collection, documents, conversations } = props;
+  const { collections, collection, documents } = props;
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -61,60 +60,46 @@ export function Sidebar(props: Props) {
     if (window.confirm(`Delete ${what}? This cannot be undone.`)) action();
   }
 
+  const ready = documents.filter((d) => d.status === "ready");
+  const allChosen = ready.every((d) => !props.excluded.has(d.id));
   const showForm = creating || collections?.length === 0;
 
   return (
     <aside className="sidebar">
-      <header className="brand">
-        <img src="/favicon.svg" alt="" width={22} height={22} />
+      <button className="brand" title="Back to the start page" onClick={props.onHome}>
+        <img src="/favicon.svg" alt="" width={24} height={24} />
         <span>IntelliQuery</span>
-      </header>
+      </button>
 
-      <section>
+      <section className="card">
         <div className="section-title">
           <h2>Collection</h2>
           {!showForm && (
             <button className="link" onClick={() => setCreating(true)}>
-              New
+              + New
             </button>
           )}
         </div>
+        <p className="hint">A folder of PDFs. Questions search only the one selected.</p>
         {collections && collections.length > 0 && (
-          <div className="row">
-            <select
-              aria-label="Collection"
-              value={collection?.id ?? ""}
-              onChange={(event) => props.onSelectCollection(event.target.value)}
-            >
-              {collections.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            {collection && (
-              <button
-                className="icon danger"
-                title="Delete collection"
-                aria-label={`Delete collection ${collection.name}`}
-                onClick={() =>
-                  confirmDelete(
-                    `the collection "${collection.name}" with all its documents and conversations`,
-                    () => props.onDeleteCollection(collection),
-                  )
-                }
-              >
-                ×
-              </button>
-            )}
-          </div>
+          <select
+            aria-label="Collection"
+            value={collection?.id ?? ""}
+            onChange={(event) => props.onSelectCollection(event.target.value)}
+          >
+            {collections.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
         )}
         {showForm && (
           <form className="row" onSubmit={submitCollection}>
             <input
               autoFocus
               aria-label="New collection name"
-              placeholder="Collection name"
+              placeholder="Name, e.g. Manuals"
               maxLength={200}
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -129,120 +114,108 @@ export function Sidebar(props: Props) {
             )}
           </form>
         )}
+        {collection && (
+          <button
+            className="link danger"
+            onClick={() =>
+              confirmDelete(
+                `the collection "${collection.name}" with all its documents and conversations`,
+                () => props.onDeleteCollection(collection),
+              )
+            }
+          >
+            Delete this collection
+          </button>
+        )}
       </section>
 
       {collection && (
-        <>
-          <section
-            className={dragging ? "documents dragging" : "documents"}
-            onDragOver={(event) => {
-              event.preventDefault();
-              setDragging(true);
+        <section
+          className={dragging ? "documents dragging" : "documents"}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={drop}
+        >
+          <button className="upload" onClick={() => fileInput.current?.click()}>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />
+            </svg>
+            Upload PDF
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="application/pdf,.pdf"
+            multiple
+            hidden
+            onChange={(event) => {
+              props.onUpload(Array.from(event.target.files ?? []));
+              event.target.value = "";
             }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={drop}
-          >
-            <div className="section-title">
-              <h2>Documents</h2>
-              <button className="link" onClick={() => fileInput.current?.click()}>
-                Upload PDF
-              </button>
-              <input
-                ref={fileInput}
-                type="file"
-                accept="application/pdf,.pdf"
-                multiple
-                hidden
-                onChange={(event) => {
-                  props.onUpload(Array.from(event.target.files ?? []));
-                  event.target.value = "";
-                }}
-              />
-            </div>
-            {documents.length === 0 && props.uploading === 0 && (
-              <p className="hint">
-                Drop PDF files here or use Upload PDF
-                {props.maxUploadMb ? ` (up to ${props.maxUploadMb} MB each)` : ""}.
-              </p>
-            )}
-            <ul className="list">
-              {documents.map((document) => (
-                <li key={document.id} className="item">
+          />
+          <p className="drop-hint">
+            or drop files here
+            {props.maxUploadMb ? ` (up to ${props.maxUploadMb} MB each)` : ""}
+          </p>
+          <div className="section-title">
+            <h2>Documents</h2>
+          </div>
+          {documents.length === 0 && props.uploading === 0 && (
+            <p className="hint">No documents yet.</p>
+          )}
+          {ready.length > 1 && (
+            <label className="pick-all">
+              <input type="checkbox" checked={allChosen} onChange={props.onToggleAllDocuments} />
+              Search all documents
+            </label>
+          )}
+          <ul className="list">
+            {documents.map((document) => (
+              <li key={document.id} className="item">
+                {document.status === "ready" ? (
+                  <input
+                    type="checkbox"
+                    aria-label={`Search ${document.filename}`}
+                    checked={!props.excluded.has(document.id)}
+                    onChange={() => props.onToggleDocument(document.id)}
+                  />
+                ) : (
                   <span
                     className={`dot ${document.status}`}
                     title={STATUS_LABEL[document.status]}
                   />
-                  <div className="item-text">
-                    <span className="item-title" title={document.filename}>
-                      {document.filename}
-                    </span>
-                    <span className={document.status === "failed" ? "item-sub failed" : "item-sub"}>
-                      {documentDetail(document)}
-                    </span>
-                  </div>
-                  <button
-                    className="icon danger"
-                    title="Delete document"
-                    aria-label={`Delete ${document.filename}`}
-                    onClick={() =>
-                      confirmDelete(`"${document.filename}"`, () =>
-                        props.onDeleteDocument(document),
-                      )
-                    }
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-              {props.uploading > 0 && (
-                <li className="item">
-                  <span className="dot processing" />
-                  <span className="item-sub">
-                    Uploading {props.uploading} file{props.uploading === 1 ? "" : "s"}…
+                )}
+                <div className="item-text">
+                  <span className="item-title" title={document.filename}>
+                    {document.filename}
                   </span>
-                </li>
-              )}
-            </ul>
-          </section>
-
-          <section className="conversations">
-            <div className="section-title">
-              <h2>Conversations</h2>
-              <button className="link" onClick={props.onNewConversation}>
-                New chat
-              </button>
-            </div>
-            {conversations.length === 0 && <p className="hint">No conversations yet.</p>}
-            <ul className="list">
-              {conversations.map((conversation) => (
-                <li
-                  key={conversation.id}
-                  className={conversation.id === props.conversationId ? "item active" : "item"}
+                  <span className={document.status === "failed" ? "item-sub failed" : "item-sub"}>
+                    {documentDetail(document)}
+                  </span>
+                </div>
+                <button
+                  className="icon danger"
+                  title="Delete document"
+                  aria-label={`Delete ${document.filename}`}
+                  onClick={() =>
+                    confirmDelete(`"${document.filename}"`, () => props.onDeleteDocument(document))
+                  }
                 >
-                  <button
-                    className="item-button"
-                    title={conversation.title ?? undefined}
-                    onClick={() => props.onOpenConversation(conversation.id)}
-                  >
-                    {conversation.title ?? "Untitled"}
-                  </button>
-                  <button
-                    className="icon danger"
-                    title="Delete conversation"
-                    aria-label="Delete conversation"
-                    onClick={() =>
-                      confirmDelete("this conversation", () =>
-                        props.onDeleteConversation(conversation),
-                      )
-                    }
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </>
+                  ×
+                </button>
+              </li>
+            ))}
+            {props.uploading > 0 && (
+              <li className="item">
+                <span className="dot processing" />
+                <span className="item-sub">Uploading {props.uploading}…</span>
+              </li>
+            )}
+          </ul>
+        </section>
       )}
     </aside>
   );

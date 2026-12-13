@@ -57,7 +57,9 @@ async def ask(
         history = list(await load_history(session, conversation.id, settings.answer_history_turns))
 
     try:
-        answer = await service.answer(session, collection.id, body.question, history)
+        answer = await service.answer(
+            session, collection.id, body.question, history, body.document_ids
+        )
     except ProviderError as exc:
         logger.exception("model provider failed")
         raise HTTPException(

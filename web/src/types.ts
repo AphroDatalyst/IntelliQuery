@@ -82,6 +82,11 @@ export interface ConversationDetail extends Conversation {
   messages: Message[];
 }
 
+export interface Suggestion {
+  question: string;
+  filename: string;
+}
+
 export interface AskResponse {
   conversation: Conversation;
   question: Message;
