@@ -74,6 +74,11 @@ class HybridRetriever:
         self._top_k = top_k
         self._rerank_min_score = rerank_min_score
 
+    @property
+    def embedder(self) -> Embedder:
+        """The embedder queries are encoded with; documents must be indexed with it too."""
+        return self._embedder
+
     async def retrieve(
         self, session: AsyncSession, collection_id: uuid.UUID, query: str
     ) -> list[RetrievedChunk]:

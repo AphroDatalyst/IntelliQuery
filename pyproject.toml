@@ -1,6 +1,6 @@
 [project]
 name = "intelliquery"
-version = "0.4.0"
+version = "0.5.0"
 description = "Multimodal, citation-grounded retrieval-augmented generation over your documents."
 readme = "README.md"
 license = "Apache-2.0"

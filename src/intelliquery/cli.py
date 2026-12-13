@@ -1,7 +1,8 @@
-"""Command-line entry point: `intelliquery ingest`, `worker`, `status`, `ask`."""
+"""Command-line entry point: `intelliquery ingest`, `worker`, `status`, `ask`, `eval`."""
 
 import argparse
 import asyncio
+import os
 import sys
 import uuid
 from collections.abc import Sequence
@@ -133,6 +134,78 @@ async def _ask(
     return 0
 
 
+async def _eval(
+    factory: async_sessionmaker[AsyncSession], settings: Settings, args: argparse.Namespace
+) -> int:
+    from intelliquery.answering.service import (
+        AnswerService,
+        ChatModelNotConfigured,
+        build_answer_service,
+        build_retriever,
+    )
+    from intelliquery.evaluation.dataset import DatasetError, load_dataset
+    from intelliquery.evaluation.gates import load_gates
+    from intelliquery.evaluation.lexical import LexicalEmbedder
+    from intelliquery.evaluation.report import to_markdown, write_report
+    from intelliquery.evaluation.runner import evaluate
+    from intelliquery.providers.openai_compat import OpenAICompatClient
+    from intelliquery.retrieval.search import HybridRetriever
+
+    mode = "offline" if args.offline else "models"
+    try:
+        dataset = load_dataset(args.dataset)
+        gates = {} if args.no_gates else load_gates(args.dataset / "gates.toml", mode)
+    except DatasetError as exc:
+        print(f"invalid dataset: {exc}", file=sys.stderr)
+        return 2
+
+    clients: list[OpenAICompatClient] = []
+    service: AnswerService | None = None
+    config: dict[str, object] = {"top_k": settings.retrieval_top_k}
+    if args.offline:
+        # Deterministic and model-free: retrieval only, no reranker, no chat model.
+        retriever = HybridRetriever(
+            LexicalEmbedder(),
+            candidates=settings.retrieval_candidates,
+            top_k=settings.retrieval_top_k,
+        )
+    else:
+        retriever, clients = build_retriever(settings)
+        config["reranker"] = settings.rerank_model
+        if not args.retrieval_only:
+            try:
+                service, chat_clients = build_answer_service(settings, retriever)
+            except ChatModelNotConfigured as exc:
+                print(f"{exc} Or pass --retrieval-only.", file=sys.stderr)
+                return 2
+            clients += chat_clients
+            config |= {"chat_model": settings.chat_model, "verify": settings.answer_verify}
+    config["embedding_model"] = retriever.embedder.model
+
+    try:
+        report = await evaluate(
+            factory,
+            dataset,
+            embedder=retriever.embedder,
+            retriever=retriever,
+            answer_service=service,
+            mode=mode,
+            gates=gates,
+            config=config,
+            git_sha=args.git_sha,
+            max_chunk_tokens=settings.ingest_max_chunk_tokens,
+        )
+    finally:
+        for model_client in clients:
+            await model_client.aclose()
+
+    print(to_markdown(report))
+    if args.report:
+        json_path, markdown_path = write_report(report, args.report)
+        print(f"report written to {json_path} and {markdown_path}", file=sys.stderr)
+    return 0 if report.passed else 1
+
+
 async def _run(args: argparse.Namespace) -> int:
     settings = get_settings()
     configure_logging(settings.log_level, json_output=settings.log_json)
@@ -145,6 +218,8 @@ async def _run(args: argparse.Namespace) -> int:
             return await _status(factory)
         if args.command == "ask":
             return await _ask(factory, settings, args)
+        if args.command == "eval":
+            return await _eval(factory, settings, args)
         from intelliquery.worker import run_worker
 
         await run_worker(factory, settings, drain=args.drain)
@@ -170,6 +245,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     ask.add_argument("--conversation", type=uuid.UUID, help="continue an earlier conversation")
 
     commands.add_parser("status", help="list documents and their ingestion state")
+
+    evaluate = commands.add_parser(
+        "eval",
+        help="score retrieval and answers on a dataset; exits 1 when a gate is missed",
+    )
+    evaluate.add_argument("dataset", type=Path, help="dataset directory, e.g. evals/handbook")
+    mode = evaluate.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--offline",
+        action="store_true",
+        help="use a deterministic lexical embedder and no chat model (retrieval only)",
+    )
+    mode.add_argument(
+        "--retrieval-only", action="store_true", help="use the configured embedder, skip answering"
+    )
+    evaluate.add_argument("--report", type=Path, help="directory to write report.json and .md")
+    evaluate.add_argument("--no-gates", action="store_true", help="report scores, never fail")
+    evaluate.add_argument(
+        "--git-sha",
+        default=os.environ.get("GITHUB_SHA"),
+        help="commit to record the run against (default: $GITHUB_SHA)",
+    )
 
     return asyncio.run(_run(parser.parse_args(argv)))
 

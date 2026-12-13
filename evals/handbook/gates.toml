@@ -1,0 +1,26 @@
+# Minimum scores for `intelliquery eval evals/handbook`. A run that misses any exits 1.
+# Metrics are fractions (1.0 = every case). See docs/evaluation.md for what each means.
+
+# `--offline`: deterministic lexical embedder, no reranker, no chat model. Runs in CI on
+# every push and pull request, so a change that breaks chunking, indexing, keyword or
+# dense search, or rank fusion fails the build. Measured: hit rate and recall 100%,
+# hit@1 95%, hit@3 100%, MRR 97.5%.
+[offline]
+"retrieval.hit_rate" = 0.95
+"retrieval.hit_rate@1" = 0.85
+"retrieval.hit_rate@3" = 0.95
+"retrieval.recall" = 0.95
+"retrieval.mrr" = 0.9
+
+# Default mode: the configured embedding and chat models. These are the release bar
+# for a production chat model; small local models are expected to fall short of the
+# answering gates, mostly by declining answerable questions.
+[models]
+"retrieval.hit_rate" = 0.95
+"retrieval.hit_rate@3" = 0.9
+"retrieval.recall" = 0.9
+"retrieval.mrr" = 0.85
+"answering.answer_rate" = 0.85
+"answering.correct_abstention" = 0.8
+"answering.citation_precision" = 0.85
+"answering.fact_recall" = 0.8

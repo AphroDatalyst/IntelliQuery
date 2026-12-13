@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install fmt lint test check web web-dev up down migrate revision
+.PHONY: help install fmt lint test eval eval-models check web web-dev up down migrate revision
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -19,7 +19,13 @@ lint: ## Formatting, lint and type checks (what CI runs)
 test: ## Run tests; integration tests need INTELLIQUERY_DATABASE_URL
 	uv run pytest --cov
 
-check: lint test web ## Everything CI runs, except the image builds
+eval: ## Offline retrieval gate (what CI runs); needs a migrated database
+	uv run intelliquery eval evals/handbook --offline --report reports/eval
+
+eval-models: ## Full evaluation with the configured embedding and chat models
+	uv run intelliquery eval evals/handbook --report reports/eval
+
+check: lint test eval web ## Everything CI runs, except the image builds
 
 web: ## Type-check, test and build the web UI into web/dist
 	cd web && npm ci && npm run typecheck && npm test && npm run build

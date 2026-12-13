@@ -14,9 +14,9 @@ flowchart LR
     W --> M
 ```
 
-All of these are implemented. Object storage is a local directory (a volume shared by
-the API and the worker) behind a small interface. What is still planned is listed in the
-README status table.
+Object storage is a local directory (a volume shared by the API and the worker) behind
+a small interface, so it can be swapped for S3 later. Planned work is in the README
+roadmap.
 
 ## Ingestion
 
@@ -165,7 +165,7 @@ erDiagram
 | `messages` | Conversation turns, with model, token usage, latency, trace id, and whether the assistant abstained. |
 | `citations` | One row per cited claim: message, chunk, marker, quoted span, support score. |
 | `feedback` | Thumbs up/down per message. |
-| `eval_runs` | Offline evaluation results per commit. |
+| `eval_runs` | Evaluation results per commit: dataset, mode, models, scores and whether the gates passed. See [evaluation.md](evaluation.md). |
 
 ### Search indexes on `chunks`
 

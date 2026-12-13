@@ -320,35 +320,29 @@ class ChatModelNotConfigured(RuntimeError):
     pass
 
 
-def build_answer_service(settings: Settings) -> tuple[AnswerService, list[OpenAICompatClient]]:
-    """Wire the answer service from settings. Returns it with the clients to close."""
-    if not settings.chat_model:
-        raise ChatModelNotConfigured(
-            "No chat model is configured. Set INTELLIQUERY_CHAT_MODEL (and "
-            "INTELLIQUERY_CHAT_BASE_URL / INTELLIQUERY_CHAT_API_KEY for a hosted provider)."
-        )
+def _client(settings: Settings, base_url: str, key: SecretStr | None) -> OpenAICompatClient:
+    return OpenAICompatClient(
+        base_url,
+        key.get_secret_value() if key else None,
+        timeout=settings.model_timeout_seconds,
+        max_retries=settings.model_max_retries,
+    )
 
-    def client(base_url: str, key: SecretStr | None) -> OpenAICompatClient:
-        return OpenAICompatClient(
-            base_url,
-            key.get_secret_value() if key else None,
-            timeout=settings.model_timeout_seconds,
-            max_retries=settings.model_max_retries,
-        )
 
-    embedding_client = client(settings.embedding_base_url, settings.embedding_api_key)
-    chat_client = client(settings.chat_base_url, settings.chat_api_key)
-    clients = [embedding_client, chat_client]
+def build_retriever(settings: Settings) -> tuple[HybridRetriever, list[OpenAICompatClient]]:
+    """Wire hybrid retrieval from settings. Returns it with the clients to close."""
+    embedding_client = _client(settings, settings.embedding_base_url, settings.embedding_api_key)
+    clients = [embedding_client]
     reranker = None
     if settings.rerank_base_url and settings.rerank_model:
-        rerank_client = client(settings.rerank_base_url, settings.rerank_api_key)
+        rerank_client = _client(settings, settings.rerank_base_url, settings.rerank_api_key)
         clients.append(rerank_client)
         reranker = HttpReranker(rerank_client, settings.rerank_model)
-
     retriever = HybridRetriever(
         OpenAICompatEmbedder(
             embedding_client,
             settings.embedding_model,
+            batch_size=settings.embedding_batch_size,
             request_dimensions=settings.embedding_request_dimensions,
         ),
         reranker=reranker,
@@ -356,6 +350,26 @@ def build_answer_service(settings: Settings) -> tuple[AnswerService, list[OpenAI
         top_k=settings.retrieval_top_k,
         rerank_min_score=settings.rerank_min_score,
     )
+    return retriever, clients
+
+
+def build_answer_service(
+    settings: Settings, retriever: Retriever | None = None
+) -> tuple[AnswerService, list[OpenAICompatClient]]:
+    """Wire the answer service from settings. Returns it with the clients to close.
+
+    Pass `retriever` to reuse one already built; otherwise one is built from settings.
+    """
+    if not settings.chat_model:
+        raise ChatModelNotConfigured(
+            "No chat model is configured. Set INTELLIQUERY_CHAT_MODEL (and "
+            "INTELLIQUERY_CHAT_BASE_URL / INTELLIQUERY_CHAT_API_KEY for a hosted provider)."
+        )
+    clients: list[OpenAICompatClient] = []
+    if retriever is None:
+        retriever, clients = build_retriever(settings)
+    chat_client = _client(settings, settings.chat_base_url, settings.chat_api_key)
+    clients.append(chat_client)
     service = AnswerService(
         retriever,
         OpenAICompatChat(chat_client, settings.chat_model),

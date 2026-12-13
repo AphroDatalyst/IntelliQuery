@@ -69,6 +69,48 @@ jobs:
           name: coverage
           path: coverage.xml
 
+  eval:
+    name: Evaluation gate
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: intelliquery
+          POSTGRES_PASSWORD: intelliquery
+          POSTGRES_DB: intelliquery_eval
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U intelliquery -d intelliquery_eval"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      INTELLIQUERY_ENVIRONMENT: test
+      INTELLIQUERY_LOG_LEVEL: WARNING
+      INTELLIQUERY_DATABASE_URL: postgresql+asyncpg://intelliquery:intelliquery@localhost:5432/intelliquery_eval
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync
+      - run: uv run alembic upgrade head
+      # Deterministic and model-free: fails the build when retrieval quality drops
+      # below the [offline] minimums in evals/handbook/gates.toml.
+      - name: Retrieval quality on the handbook dataset
+        run: uv run intelliquery eval evals/handbook --offline --report reports/eval
+      - name: Publish the report
+        if: always()
+        run: test -f reports/eval/report.md && cat reports/eval/report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-report
+          path: reports/eval
+          if-no-files-found: ignore
+
   web:
     name: Web UI
     runs-on: ubuntu-latest
@@ -90,7 +132,7 @@ jobs:
   image:
     name: Build ${{ matrix.image }} image
     runs-on: ubuntu-latest
-    needs: [lint, test, web]
+    needs: [lint, test, eval, web]
     permissions:
       contents: read
       packages: write

@@ -1,0 +1,26 @@
+{"id": "cold-room-upper-limit", "question": "What is the upper alarm limit for the cold room profile?", "evidence": [{"document": "kelvra-k2-manual.md", "page": 2}], "facts": [["8 °C", "8°C", "8 degrees", "eight degrees"]]}
+{"id": "freezer-delay", "question": "How long must a freezer reading stay out of range before the alarm goes off?", "evidence": [{"document": "kelvra-k2-manual.md", "page": 2}], "facts": [["10 minutes", "10 min", "ten minutes"]]}
+{"id": "freezer-lower-limit", "question": "What is the lowest acceptable temperature in the freezer profile?", "evidence": [{"document": "kelvra-k2-manual.md", "page": 2}], "facts": [["-25 °C", "-25°C", "-25 degrees", "minus 25"]]}
+{"id": "acknowledge-silence", "question": "For how long does pressing the acknowledge button silence the buzzer?", "evidence": [{"document": "kelvra-k2-manual.md", "page": 2}], "facts": [["60 minutes", "60 min", "one hour", "1 hour"]]}
+{"id": "recipient-count", "question": "How many people can receive alarm notifications?", "evidence": [{"document": "kelvra-k2-manual.md", "page": 2}], "facts": [["five", "5"]]}
+{"id": "escalation", "question": "When is an unacknowledged alarm escalated to the second contact list?", "evidence": [{"document": "kelvra-k2-manual.md", "page": 2}], "facts": [["20 minutes", "20 min", "twenty minutes"]]}
+{"id": "mounting-height", "question": "At what height should the base unit be mounted?", "evidence": [{"document": "kelvra-k2-manual.md", "page": 1}], "facts": [["1.5 m", "1.5m", "1.5 meters", "1.5 metres"]]}
+{"id": "battery-runtime", "question": "How long does the monitor keep working on its backup battery during a power cut?", "evidence": [{"document": "kelvra-k2-manual.md", "page": 1}], "facts": [["36 hours", "36 h"]]}
+{"id": "probe-accuracy", "question": "How accurate is the temperature probe?", "evidence": [{"document": "kelvra-k2-manual.md", "page": 3}], "facts": [["0.3 °C", "0.3°C", "0.3 degrees"]]}
+{"id": "calibration-interval", "question": "How often should the probe calibration be checked?", "evidence": [{"document": "kelvra-k2-manual.md", "page": 3}], "facts": [["12 months", "twelve months", "once a year", "every year", "annually"]]}
+{"id": "red-light", "question": "What does a blinking red status light mean?", "evidence": [{"document": "kelvra-k2-manual.md", "page": 3}], "facts": [["probe disconnected", "probe is disconnected", "disconnected probe"]]}
+{"id": "firmware", "question": "How is new firmware installed on the monitor?", "evidence": [{"document": "kelvra-k2-manual.md", "page": 3}], "facts": [["usb-c", "usb c"]]}
+{"id": "battery-replacement", "question": "How often should the backup battery be replaced?", "evidence": [{"document": "kelvra-k2-manual.md", "page": 3}], "facts": [["3 years", "three years"]]}
+{"id": "response-time", "question": "Within how many minutes must staff respond to a temperature alarm?", "evidence": [{"document": "facility-handbook.md", "page": 2}], "facts": [["15 minutes", "15 min", "fifteen minutes"]]}
+{"id": "quarantine", "question": "What happens to stock that has been above its upper limit for more than two hours?", "evidence": [{"document": "facility-handbook.md", "page": 2}], "facts": [["quarantine"]]}
+{"id": "deviation-form", "question": "Which form is used to record a temperature deviation?", "evidence": [{"document": "facility-handbook.md", "page": 2}], "facts": [["FO-12", "FO 12"]]}
+{"id": "records-retention", "question": "How long are temperature records kept?", "evidence": [{"document": "facility-handbook.md", "page": 3}], "facts": [["5 years", "five years"]]}
+{"id": "new-staff-training", "question": "When do new staff have to complete cold-chain training?", "evidence": [{"document": "facility-handbook.md", "page": 3}], "facts": [["two weeks", "2 weeks"]]}
+{"id": "log-review", "question": "Who reviews the temperature log, and when?", "evidence": [{"document": "facility-handbook.md", "page": 1}], "facts": [["shift supervisor"], ["start of each shift", "beginning of each shift", "start of every shift"]]}
+{"id": "zone-a-limit-and-response", "question": "What is the upper temperature limit of Zone A, and how quickly must staff respond when it is exceeded?", "evidence": [{"document": "kelvra-k2-manual.md", "page": 2}, {"document": "facility-handbook.md", "page": 2}], "facts": [["8 °C", "8°C", "8 degrees"], ["15 minutes", "15 min", "fifteen minutes"]]}
+{"id": "unanswerable-warranty", "question": "How long is the warranty on the Kelvra K2?"}
+{"id": "unanswerable-price", "question": "How much does one Kelvra K2 base unit cost?"}
+{"id": "unanswerable-refrigerant", "question": "Which refrigerant does the Zone B freezer use?"}
+{"id": "unanswerable-pallets", "question": "How many pallets fit in the ambient store?"}
+{"id": "unanswerable-ceo", "question": "Who founded the Harbor Lane Distribution Centre?"}
+{"id": "unanswerable-humidity", "question": "What humidity range does the K2 alarm on?"}
